@@ -75,6 +75,7 @@ allocproc(void)
 {
   struct proc *p;
   char *sp;
+  int i;
 
   acquire(&ptable.lock);
 
@@ -88,6 +89,9 @@ allocproc(void)
 found:
   p->state = EMBRYO;
   p->pid = nextpid++;
+
+  for(i = 0; i < NSIG; i++)
+    p->sigactions[i].handler = SIG_DFL;
 
   release(&ptable.lock);
 

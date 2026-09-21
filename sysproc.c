@@ -89,3 +89,29 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+int
+sys_sigaction(void)
+{
+  int signum;
+  struct sigaction *sa;
+  struct sigaction *oldsa;
+  struct proc *p = myproc();
+
+  if(argint(0, &signum) < 0)
+    return -1;
+
+  if(argptr(1, (char**)&sa, sizeof(*sa)) < 0)
+    return -1;
+
+  if(argptr(2, (char**)&oldsa, sizeof(*oldsa)) < 0)
+    return -1;
+
+  if(signum < 0 || signum >= NSIG)
+    return -1;
+
+  *oldsa = p->sigactions[signum];
+  p->sigactions[signum] = *sa;
+
+  return 0;
+}
