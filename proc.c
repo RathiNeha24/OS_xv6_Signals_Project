@@ -92,6 +92,7 @@ found:
 
   for(i = 0; i < NSIG; i++)
     p->sigactions[i].handler = SIG_DFL;
+  p->pendingisg = 0;
 
   release(&ptable.lock);
 
@@ -297,7 +298,8 @@ wait(void)
         p->pid = 0;
         p->parent = 0;
         p->name[0] = 0;
-        p->killed = 0;
+        p->
+        killed = 0;
         p->state = UNUSED;
         release(&ptable.lock);
         return pid;
@@ -477,27 +479,71 @@ wakeup(void *chan)
   release(&ptable.lock);
 }
 
-// Kill the process with the given pid.
-// Process won't exit until it returns
-// to user space (see trap in trap.c).
+// this just finds the process with the given pid
+// and hands it off to sigsend to actually do the work
 int
-kill(int pid)
+kill(int pid, int signum)
 {
   struct proc *p;
+
+  // signum has to be a real signal number, otherwise bail out
+  if(signum < 0 || signum >= NSIG)
+    return -1;
 
   acquire(&ptable.lock);
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
     if(p->pid == pid){
-      p->killed = 1;
-      // Wake process from sleep if necessary.
-      if(p->state == SLEEPING)
-        p->state = RUNNABLE;
+      // found the process, now send the signal to it
+      sigsend(p, signum);
       release(&ptable.lock);
       return 0;
     }
   }
   release(&ptable.lock);
-  return -1;
+  return -1;   // no process with this pid was found
+}
+
+// this function actually delivers a signal to a process.
+// it just marks the signal as "pending" (waiting to happen),
+// and for a few special signals it also does something right away.
+// caller must already be holding ptable.lock.
+void
+sigsend(struct proc *p, int signum)
+{
+  // turn on the bit for this signal in the pending list
+  p->pendingsig |= (1 << signum);
+
+  if(signum == SIGKILL){
+    // sigkill can never be blocked or handled, it just kills the process
+    p->killed = 1;
+    // if it's asleep or stopped, wake it up so it dies right away
+    if(p->state == SLEEPING || p->state == STOPPED)
+      p->state = RUNNABLE;
+    return;
+  }
+
+  if(signum == SIGSTOP){
+    // pause the process, unless it's already running on a cpu right now
+    // (we let trap.c handle that case later, it's safer)
+    if(p->state == RUNNABLE || p->state == SLEEPING)
+      p->state = STOPPED;
+    return;
+  }
+
+  if(signum == SIGCONT){
+    // sigcont cancels out a stop that hasn't happened yet
+    p->pendingsig &= ~(1 << SIGSTOP);
+    // and if it was already stopped, wake it back up
+    if(p->state == STOPPED)
+      p->state = RUNNABLE;
+    return;
+  }
+
+  // for every other signal, we just wake the process up if it's asleep,
+  // so it notices the signal soon. actually running the handler for it
+  // is done later in trap.c, not here.
+  if(p->state == SLEEPING)
+    p->state = RUNNABLE;
 }
 
 //PAGEBREAK: 36
@@ -513,8 +559,10 @@ procdump(void)
   [SLEEPING]  "sleep ",
   [RUNNABLE]  "runble",
   [RUNNING]   "run   ",
-  [ZOMBIE]    "zombie"
+  [ZOMBIE]    "zombie",
+  [STOPPED]   "stopped" //process paused bcoz of sigstop
   };
+  
   int i;
   struct proc *p;
   char *state;
