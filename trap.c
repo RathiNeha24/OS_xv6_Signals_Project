@@ -109,4 +109,28 @@ trap(struct trapframe *tf)
   // Check if the process has been killed since we yielded
   if(myproc() && myproc()->killed && (tf->cs&3) == DPL_USER)
     exit();
+  
+  if(myproc() && (tf->cs&3) == DPL_USER)
+    check_pending_signals(tf);
+}
+
+void
+check_pending_signals(struct trapframe *tf)
+{
+  struct proc *p = myproc();
+  int i;
+
+  for(i = 0; i < NSIG; i++){
+    if(p->pending[i] == 1){
+      p->pending[i] = 0;
+
+      if(p->sigactions[i].handler != SIG_DFL &&
+         (uint)p->sigactions[i].handler != SIG_IGN){
+
+        memmove(p->sig_tf, tf, sizeof(struct trapframe));
+
+        tf->eip = (uint)p->sigactions[i].handler;
+      }
+    }
+  }
 }

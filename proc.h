@@ -38,7 +38,8 @@ enum procstate { UNUSED, EMBRYO, SLEEPING, RUNNABLE, RUNNING, ZOMBIE, STOPPED };
 // Per-process state
 struct proc {
   uint sz;                     // Size of process memory (bytes)
-  pde_t* pgdir;                // Page table
+  pde_t* pgdir;               
+   // Page table
   char *kstack;                // Bottom of kernel stack for this process
   enum procstate state;        // Process state
   int pid;                     // Process ID
@@ -51,7 +52,8 @@ struct proc {
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
   struct sigaction sigactions[NSIG]; //signal
-  uit pendingsig; 		// bitmask of pending signals, bit i = signal i 
+  uint pendingsig;              // bitmask of pending signals, bit i = signal i
+  struct trapframe *sig_tf;     // backup of the original trapframe while a handler runs
 };
 
 // Process memory is laid out contiguously, low addresses first:

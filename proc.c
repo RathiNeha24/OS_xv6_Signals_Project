@@ -92,23 +92,31 @@ found:
 
   for(i = 0; i < NSIG; i++)
     p->sigactions[i].handler = SIG_DFL;
-  p->pendingisg = 0;
+
+  p->pendingsig = 0;
+  p->sig_tf = 0;
 
   release(&ptable.lock);
 
-  // Allocate kernel stack.
   if((p->kstack = kalloc()) == 0){
     p->state = UNUSED;
     return 0;
   }
+
+  if((p->sig_tf = (struct trapframe*)kalloc()) == 0){
+    kfree(p->kstack);
+    p->kstack = 0;
+    p->state = UNUSED;
+    return 0;
+  }
+
+  memset(p->sig_tf, 0, sizeof(*p->sig_tf));
+
   sp = p->kstack + KSTACKSIZE;
 
-  // Leave room for trap frame.
   sp -= sizeof *p->tf;
   p->tf = (struct trapframe*)sp;
 
-  // Set up new context to start executing at forkret,
-  // which returns to trapret.
   sp -= 4;
   *(uint*)sp = (uint)trapret;
 
@@ -119,7 +127,6 @@ found:
 
   return p;
 }
-
 //PAGEBREAK: 32
 // Set up first user process.
 void
