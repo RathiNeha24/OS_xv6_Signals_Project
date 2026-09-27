@@ -90,8 +90,12 @@ found:
   p->state = EMBRYO;
   p->pid = nextpid++;
 
-  for(i = 0; i < NSIG; i++)
+  for(i = 0; i < NSIG; i++) {
     p->sigactions[i].handler = SIG_DFL;
+    p->pending[i] = 0;
+  }
+
+  p->sig_tf = 0;
 
   release(&ptable.lock);
 
@@ -100,6 +104,16 @@ found:
     p->state = UNUSED;
     return 0;
   }
+
+  if((p->sig_tf = (struct trapframe*)kalloc()) == 0){
+  kfree(p->kstack);
+  p->kstack = 0;
+  p->state = UNUSED;
+  return 0;
+}
+
+  memset(p->sig_tf, 0, sizeof(*p->sig_tf));
+
   sp = p->kstack + KSTACKSIZE;
 
   // Leave room for trap frame.
