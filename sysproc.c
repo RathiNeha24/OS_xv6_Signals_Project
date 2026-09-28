@@ -118,3 +118,16 @@ sys_sigaction(void)
 
   return 0;
 }
+
+int
+sys_sigreturn(void)
+{
+  struct proc *p = myproc();
+
+  if(p->sig_tf == 0)
+    return -1;
+
+  memmove(p->tf, p->sig_tf, sizeof(struct trapframe));
+
+  return 0;
+}

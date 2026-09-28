@@ -20,3 +20,11 @@ sigactiontest(void)
   else
     printf(1, "sigaction passed\n");
 }
+
+
+void
+sigreturn_handler(void)
+{
+  sigreturn();
+  exit();
+}

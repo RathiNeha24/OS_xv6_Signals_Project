@@ -53,7 +53,8 @@ struct proc {
   char name[16];               // Process name (debugging)
   struct sigaction sigactions[NSIG]; //signal
   uint pendingsig;              // bitmask of pending signals, bit i = signal i
-  struct trapframe *sig_tf;     // backup of the original trapframe while a handler runs
+  struct trapframe *sig_tf;     
+  uint sig_return;
 };
 
 // Process memory is laid out contiguously, low addresses first:

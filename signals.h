@@ -1,3 +1,5 @@
+#ifndef SIGNALS_H
+#define SIGNALS_H
 #define SIGTERM    0
 #define SIGKILL    1
 #define SIGSTOP    2
@@ -17,3 +19,4 @@ struct sigaction {
   void (*handler)(int);
 };
 
+#endif
