@@ -360,6 +360,7 @@ preempt(void)
 {
   int pid1, pid2, pid3;
   int pfds[2];
+  int signum = SIGUSR1;
 
   printf(1, "preempt: ");
   pid1 = fork();
@@ -390,9 +391,9 @@ preempt(void)
   }
   close(pfds[0]);
   printf(1, "kill... ");
-  kill(pid1);
-  kill(pid2);
-  kill(pid3);
+  kill(pid1, signum);
+  kill(pid2, signum);
+  kill(pid3, signum);
   printf(1, "wait... ");
   wait();
   wait();
@@ -429,6 +430,7 @@ mem(void)
 {
   void *m1, *m2;
   int pid, ppid;
+  int signum = SIGUSR1;
 
   printf(1, "mem test\n");
   ppid = getpid();
@@ -446,7 +448,7 @@ mem(void)
     m1 = malloc(1024*20);
     if(m1 == 0){
       printf(1, "couldn't allocate mem?!!\n");
-      kill(ppid);
+      kill(ppid, signum);
       exit();
     }
     free(m1);
@@ -1503,7 +1505,7 @@ sbrktest(void)
     }
     if(pid == 0){
       printf(stdout, "oops could read %x = %x\n", a, *a);
-      kill(ppid);
+      kill(ppid, SIGKILL);
       exit();
     }
     wait();
@@ -1532,7 +1534,7 @@ sbrktest(void)
   for(i = 0; i < sizeof(pids)/sizeof(pids[0]); i++){
     if(pids[i] == -1)
       continue;
-    kill(pids[i]);
+    kill(pids[i], SIGKILL);
     wait();
   }
   if(c == (char*)0xffffffff){
@@ -1564,6 +1566,7 @@ validatetest(void)
 {
   int hi, pid;
   uint p;
+  int signum = SIGKILL;
 
   printf(stdout, "validate test\n");
   hi = 1100*1024;
@@ -1576,7 +1579,7 @@ validatetest(void)
     }
     sleep(0);
     sleep(0);
-    kill(pid);
+    kill(pid, signum);
     wait();
 
     // try to crash the kernel by passing in a bad string pointer
