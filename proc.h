@@ -55,6 +55,7 @@ struct proc {
   uint pendingsig;              // bitmask of pending signals, bit i = signal i
   struct trapframe *sig_tf;     
   uint sig_return;
+  uint sigmask;           
 };
 
 // Process memory is laid out contiguously, low addresses first:

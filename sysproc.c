@@ -113,6 +113,9 @@ sys_sigaction(void)
   if(signum < 0 || signum >= NSIG)
     return -1;
 
+  if(signum == SIGKILL || signum == SIGSTOP)
+  return -1;
+
   *oldsa = p->sigactions[signum];
   p->sigactions[signum] = *sa;
 
@@ -128,6 +131,29 @@ sys_sigreturn(void)
     return -1;
 
   memmove(p->tf, p->sig_tf, sizeof(struct trapframe));
+
+  return 0;
+}
+
+int
+sys_sigprocmask(void)
+{
+  int op;
+  int mask;
+  struct proc *p = myproc();
+
+  if(argint(0, &op) < 0)
+    return -1;
+
+  if(argint(1, &mask) < 0)
+    return -1;
+
+  if(op == SIG_BLOCK)
+    p->sigmask |= mask;
+  else if(op == SIG_UNBLOCK)
+    p->sigmask &= ~mask;
+  else
+    return -1;
 
   return 0;
 }

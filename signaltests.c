@@ -1,5 +1,6 @@
 #include "types.h"
 #include "user.h"
+#include "signals.h"
 
 void
 sigtest(int sig)
@@ -31,6 +32,24 @@ sigreturn_handler(void)
 int
 main(void)
 {
-  sigactiontest();
+  int pid;
+
+  pid = fork();
+  if(pid == 0){
+    sigactiontest();
+    while(1)  {
+      sleep(10);
+      printf(1, "child resumed\n");
+    }
+  }
+  else{
+    sleep(20);
+    printf(1, "sending signal\n");
+    kill(pid, SIGUSR1);
+    sleep(20);
+    kill(pid, SIGKILL);
+    wait();
+  }
+
   exit();
 }

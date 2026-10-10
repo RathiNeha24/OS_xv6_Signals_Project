@@ -14,6 +14,8 @@
 #define NSIG 10
 #define SIG_DFL 0
 #define SIG_IGN 1
+#define SIG_BLOCK 0
+#define SIG_UNBLOCK 1
 
 struct sigaction {
   void (*handler)(int);
