@@ -121,8 +121,8 @@ check_pending_signals(struct trapframe *tf)
   int i;
 
   for(i = 0; i < NSIG; i++){
-    if(p->pending[i] == 1){
-      p->pending[i] = 0;
+    if(p->pendingsig & (1 << i)){
+      p->pendingsig &= ~(1 << i);
 
       if(p->sigactions[i].handler != SIG_DFL &&
          (uint)p->sigactions[i].handler != SIG_IGN){

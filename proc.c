@@ -511,25 +511,26 @@ int kill(int pid, int signum) {
 // and for a few special signals it also does something  righ away
 
 void sigsend(struct proc *p, int signum) {
-  
+
   p->pendingsig |= (1 << signum);
 
   if(signum == SIGKILL){
-   
+    p->pendingsig &= ~(1 << SIGKILL);
     p->killed = 1;
-    
     if(p->state == SLEEPING || p->state == STOPPED)
       p->state = RUNNABLE;
     return;
   }
 
   if(signum == SIGSTOP){
+    p->pendingsig &= ~(1 << SIGSTOP);
     if(p->state == RUNNABLE || p->state == SLEEPING)
       p->state = STOPPED;
     return;
   }
 
   if(signum == SIGCONT){
+    p->pendingsig &= ~(1 << SIGCONT);
     p->pendingsig &= ~(1 << SIGSTOP);
     if(p->state == STOPPED)
       p->state = RUNNABLE;
