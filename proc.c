@@ -95,6 +95,8 @@ found:
 
   p->pendingsig = 0;
   p->sig_tf = 0;
+  p->sig_return = 0;
+  p->sigmask = 0;
 
   release(&ptable.lock);
 

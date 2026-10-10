@@ -8,6 +8,9 @@
 #include "traps.h"
 #include "spinlock.h"
 
+extern char invoke_sigret_start[];
+extern char invoke_sigret_end[];
+
 // Interrupt descriptor table (shared by all CPUs).
 struct gatedesc idt[256];
 extern uint vectors[];  // in vectors.S: array of 256 entry pointers
@@ -32,6 +35,9 @@ idtinit(void)
   lidt(idt, sizeof(idt));
 }
 
+
+void check_pending_signals(struct trapframe *);
+
 //PAGEBREAK: 41
 void
 trap(struct trapframe *tf)
@@ -43,6 +49,8 @@ trap(struct trapframe *tf)
     syscall();
     if(myproc()->killed)
       exit();
+    if(myproc() && (tf->cs & 3) == DPL_USER)
+      check_pending_signals(tf);
     return;
   }
 
@@ -119,18 +127,40 @@ check_pending_signals(struct trapframe *tf)
 {
   struct proc *p = myproc();
   int i;
+  uint ret;
 
   for(i = 0; i < NSIG; i++){
-    if(p->pendingsig & (1 << i)){
+    if((p->pendingsig & (1 << i)) && !(p->sigmask & (1 << i))){
+      if(p->sigactions[i].handler == SIG_DFL ||
+         (uint)p->sigactions[i].handler == SIG_IGN)
+        continue;
+
       p->pendingsig &= ~(1 << i);
-
-      if(p->sigactions[i].handler != SIG_DFL &&
-         (uint)p->sigactions[i].handler != SIG_IGN){
-
         memmove(p->sig_tf, tf, sizeof(struct trapframe));
 
-        tf->eip = (uint)p->sigactions[i].handler;
-      }
+        uint sigret_size = invoke_sigret_end - invoke_sigret_start;
+        tf->esp -= sigret_size;
+
+        if(copyout(p->pgdir, tf->esp,
+           invoke_sigret_start, sigret_size) < 0){
+            p->killed = 1;
+  return;
+}
+      ret = tf->esp;
+
+tf->esp -= 4;
+if(copyout(p->pgdir, tf->esp, (char*)&i, 4) < 0){
+  p->killed = 1;
+  return;
+}
+
+tf->esp -= 4;
+if(copyout(p->pgdir, tf->esp, (char*)&ret, 4) < 0){
+  p->killed = 1;
+  return;
+}
+tf->eip = (uint)p->sigactions[i].handler;
+  break;
     }
   }
 }
