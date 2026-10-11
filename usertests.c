@@ -7,6 +7,7 @@
 #include "syscall.h"
 #include "traps.h"
 #include "memlayout.h"
+#include "signals.h"
 
 char buf[8192];
 char name[3];
@@ -391,9 +392,9 @@ preempt(void)
   }
   close(pfds[0]);
   printf(1, "kill... ");
-  kill(pid1, signum);
-  kill(pid2, signum);
-  kill(pid3, signum);
+  kill(pid1, SIGKILL);
+  kill(pid2, SIGKILL);
+  kill(pid3, SIGKILL);
   printf(1, "wait... ");
   wait();
   wait();
@@ -448,7 +449,7 @@ mem(void)
     m1 = malloc(1024*20);
     if(m1 == 0){
       printf(1, "couldn't allocate mem?!!\n");
-      kill(ppid, signum);
+      kill(ppid, SIGKILL);
       exit();
     }
     free(m1);
@@ -1579,7 +1580,7 @@ validatetest(void)
     }
     sleep(0);
     sleep(0);
-    kill(pid, signum);
+    kill(pid, SIGKILL);
     wait();
 
     // try to crash the kernel by passing in a bad string pointer
@@ -1748,6 +1749,145 @@ rand()
   return randstate;
 }
 
+volatile int sigcount;
+
+void
+usr1handler(int signum)
+{
+  sigcount++;
+}
+
+void
+sigtestfail(char *msg)
+{
+  printf(1, "sigprocmask test failed: %s\n", msg);
+  exit();
+}
+
+void
+sigprocmasktest(void)
+{
+  struct sigaction sa, old, tmp;
+  int i, before, pid;
+  int fds[2];
+  char c;
+
+  printf(1, "sigprocmask test\n");
+
+  sa.handler = usr1handler;
+  if(sigaction(SIGUSR1, &sa, &old) < 0)
+    sigtestfail("sigaction failed");
+  sigcount = 0;
+
+  if(sigprocmask(SIG_BLOCK, 1 << SIGUSR1) != 0)
+    sigtestfail("block failed");
+  kill(getpid(), SIGUSR1);
+  if(sigcount != 0)
+    sigtestfail("handler ran while blocked");
+  if(sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1) != 0)
+    sigtestfail("unblock failed");
+  if(sigcount != 1)
+    sigtestfail("handler did not run exactly once after unblock");
+  sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
+  if(sigcount != 1)
+    sigtestfail("handler ran again on second unblock");
+
+  for(i = 0; i < 3; i++){
+    before = sigcount;
+    sigprocmask(SIG_BLOCK, 1 << SIGUSR1);
+    kill(getpid(), SIGUSR1);
+    if(sigcount != before)
+      sigtestfail("handler ran while blocked in loop");
+    sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
+    if(sigcount != before + 1)
+      sigtestfail("handler did not run once in loop");
+  }
+
+  before = sigcount;
+  sigprocmask(SIG_BLOCK, 1 << SIGUSR1);
+  kill(getpid(), SIGUSR1);
+  kill(getpid(), SIGUSR1);
+  sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
+  if(sigcount != before + 1)
+    sigtestfail("two signals while blocked should become one");
+
+  if(sigprocmask(5, 1 << SIGUSR1) != -1)
+    sigtestfail("bad how was accepted");
+  if(sigprocmask(SIG_BLOCK, -1) != -1)
+    sigtestfail("negative mask was accepted");
+  if(sigprocmask(SIG_BLOCK, 1 << NSIG) != -1)
+    sigtestfail("mask with unsupported bit was accepted");
+
+  before = sigcount;
+  if(sigprocmask(SIG_BLOCK, (1 << SIGUSR1) | (1 << NSIG)) != -1)
+    sigtestfail("mixed bad mask was accepted");
+  kill(getpid(), SIGUSR1);
+  if(sigcount != before + 1)
+    sigtestfail("rejected call changed the mask");
+
+  if(sigprocmask(SIG_BLOCK, (1 << SIGKILL) | (1 << SIGSTOP)) != 0)
+    sigtestfail("blocking kill and stop should return 0");
+  sigprocmask(SIG_UNBLOCK, (1 << SIGKILL) | (1 << SIGSTOP));
+
+  if(pipe(fds) < 0)
+    sigtestfail("pipe failed");
+  pid = fork();
+  if(pid < 0)
+    sigtestfail("fork failed");
+  if(pid == 0){
+    close(fds[0]);
+    if(sigprocmask(SIG_BLOCK, (1 << SIGKILL) | (1 << SIGSTOP)) == 0)
+      c = 'y';
+    else
+      c = 'n';
+    write(fds[1], &c, 1);
+    while(1)
+      ;
+  }
+  close(fds[1]);
+  if(read(fds[0], &c, 1) != 1)
+    c = 'n';
+  kill(pid, SIGKILL);
+  if(wait() != pid)
+    sigtestfail("wait did not return the killed child");
+  close(fds[0]);
+  if(c != 'y')
+    sigtestfail("child could not block kill and stop");
+
+  sigprocmask(SIG_BLOCK, 1 << SIGUSR1);
+  if(pipe(fds) < 0)
+    sigtestfail("pipe failed");
+  pid = fork();
+  if(pid < 0)
+    sigtestfail("fork failed");
+  if(pid == 0){
+    close(fds[0]);
+    c = 'y';
+    sigaction(SIGUSR1, &sa, &tmp);
+    sigcount = 0;
+    kill(getpid(), SIGUSR1);
+    if(sigcount != 0)
+      c = 'n';
+    sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
+    if(sigcount != 1)
+      c = 'n';
+    write(fds[1], &c, 1);
+    exit();
+  }
+  close(fds[1]);
+  if(read(fds[0], &c, 1) != 1)
+    c = 'n';
+  wait();
+  close(fds[0]);
+  sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
+  if(c != 'y')
+    sigtestfail("child did not inherit the mask");
+
+  sigaction(SIGUSR1, &old, &tmp);
+
+  printf(1, "sigprocmask test ok\n");
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -1797,6 +1937,8 @@ main(int argc, char *argv[])
   iref();
   forktest();
   bigdir(); // slow
+
+  sigprocmasktest();
 
   uio();
 
