@@ -1888,6 +1888,62 @@ sigprocmasktest(void)
   printf(1, "sigprocmask test ok\n");
 }
 
+void
+pausetest(void)
+{
+  struct sigaction sa, old;
+  int fds[2], pid;
+  char c;
+
+  printf(1, "pause test\n");
+
+  if(pipe(fds) < 0)
+    sigtestfail("pipe failed");
+  pid = fork();
+  if(pid < 0)
+    sigtestfail("fork failed");
+  if(pid == 0){
+    close(fds[0]);
+    sa.handler = usr1handler;
+    sigaction(SIGUSR1, &sa, &old);
+    sigcount = 0;
+    write(fds[1], "r", 1);
+    while(sigcount == 0)
+      pause();
+    if(sigcount == 1)
+      c = 'y';
+    else
+      c = 'n';
+    write(fds[1], &c, 1);
+    exit();
+  }
+  close(fds[1]);
+  if(read(fds[0], &c, 1) != 1)
+    sigtestfail("child did not start");
+  sleep(5);
+  kill(pid, SIGUSR1);
+  if(read(fds[0], &c, 1) != 1)
+    sigtestfail("child did not wake up");
+  wait();
+  close(fds[0]);
+  if(c != 'y')
+    sigtestfail("handler did not run exactly once after pause");
+
+  pid = fork();
+  if(pid < 0)
+    sigtestfail("fork failed");
+  if(pid == 0){
+    while(1)
+      pause();
+  }
+  sleep(5);
+  kill(pid, SIGKILL);
+  if(wait() != pid)
+    sigtestfail("paused child was not killed");
+
+  printf(1, "pause test ok\n");
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -1939,6 +1995,7 @@ main(int argc, char *argv[])
   bigdir(); // slow
 
   sigprocmasktest();
+  pausetest();
 
   uio();
 

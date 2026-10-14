@@ -129,7 +129,7 @@ sys_sigreturn(void)
 
   memmove(p->tf, p->sig_tf, sizeof(struct trapframe));
 
-  return 0;
+  return p->tf->eax;
 }
 
 int
@@ -157,4 +157,32 @@ sys_sigprocmask(void)
     return -1;
 
   return 0;
+}
+
+int
+sys_pause(void)
+{
+  struct proc *p = myproc();
+  int i;
+
+  acquire(&tickslock);
+  while(1){
+    if(p->killed){
+      release(&tickslock);
+      return -1;
+    }
+    for(i = 0; i < NSIG; i++){
+      if((p->pendingsig & (1 << i)) == 0)
+        continue;
+      if(p->sigmask & (1 << i))
+        continue;
+      if((uint)p->sigactions[i].handler == SIG_DFL)
+        continue;
+      if((uint)p->sigactions[i].handler == SIG_IGN)
+        continue;
+      release(&tickslock);
+      return -1;
+    }
+    sleep(&ticks, &tickslock);
+  }
 }
