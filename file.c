@@ -9,94 +9,35 @@
 #include "spinlock.h"
 #include "sleeplock.h"
 #include "file.h"
-#include "mmu.h"
 
 struct devsw devsw[NDEV];
-
-// one slab = one page from kalloc
-// page layout: [slab header][file][file][file]....
-struct slab {
-  struct slab *next;
-  struct slab *prev;
-  int freecount;      // how many files are free in this page
-};
-
-#define MAXFILES ((PGSIZE - sizeof(struct slab)) / sizeof(struct file))
-
 struct {
   struct spinlock lock;
-  struct slab *first;   // first slab in the list
+  struct file file[NFILE];
 } ftable;
 
 void
 fileinit(void)
 {
   initlock(&ftable.lock, "ftable");
-  ftable.first = 0;     // no slab yet, first one comes on first filealloc
-}
-
-// gives pointer to the i th file inside a slab
-static struct file*
-getfile(struct slab *s, int i)
-{
-  struct file *base = (struct file*)((char*)s + sizeof(struct slab));
-  return &base[i];
-}
-
-// makes a new slab and puts it at the front
-// lock should already be held
-static struct slab*
-makeslab(void)
-{
-  struct slab *s = (struct slab*)kalloc();
-  if(s == 0)
-    return 0;
-  memset(s, 0, PGSIZE);          // very important, ref of every file becomes 0
-  s->freecount = MAXFILES;
-  s->next = ftable.first;
-  s->prev = 0;
-  if(ftable.first != 0)
-    ftable.first->prev = s;
-  ftable.first = s;
-  return s;
 }
 
 // Allocate a file structure.
 struct file*
 filealloc(void)
 {
-  struct slab *s;
   struct file *f;
-  int i;
 
   acquire(&ftable.lock);
-
-  // look for a slab which has some free space
-  for(s = ftable.first; s != 0; s = s->next){
-    if(s->freecount == 0)
-      continue;               // this one is full, go next
-    for(i = 0; i < MAXFILES; i++){
-      f = getfile(s, i);
-      if(f->ref == 0){
-        f->ref = 1;
-        s->freecount--;
-        release(&ftable.lock);
-        return f;
-      }
+  for(f = ftable.file; f < ftable.file + NFILE; f++){
+    if(f->ref == 0){
+      f->ref = 1;
+      release(&ftable.lock);
+      return f;
     }
   }
-
-  // no space anywhere, so make a new slab
-  s = makeslab();
-  if(s == 0){
-    release(&ftable.lock);
-    return 0;                 // out of memory
-  }
-  f = getfile(s, 0);
-  f->ref = 1;
-  s->freecount--;
   release(&ftable.lock);
-  return f;
+  return 0;
 }
 
 // Increment ref count for file f.
@@ -116,7 +57,6 @@ void
 fileclose(struct file *f)
 {
   struct file ff;
-  struct slab *s;
 
   acquire(&ftable.lock);
   if(f->ref < 1)
@@ -125,24 +65,9 @@ fileclose(struct file *f)
     release(&ftable.lock);
     return;
   }
-  ff = *f;                    // copy it, we still need type/pipe/ip below
+  ff = *f;
   f->ref = 0;
   f->type = FD_NONE;
-
-  // page start address = slab header, so we can find our slab
-  s = (struct slab*)PGROUNDDOWN((uint)f);
-  s->freecount++;
-
-  // if whole page is empty, give it back (but keep atleast one slab)
-  if(s->freecount == MAXFILES && (s->prev != 0 || s->next != 0)){
-    if(s->prev != 0)
-      s->prev->next = s->next;
-    else
-      ftable.first = s->next;
-    if(s->next != 0)
-      s->next->prev = s->prev;
-    kfree((char*)s);
-  }
   release(&ftable.lock);
 
   if(ff.type == FD_PIPE)
