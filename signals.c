@@ -11,8 +11,7 @@
 int *
 sigdefault_term(void)
 {
-  struct proc *currproc = myproc();
-  terminate(currproc->pid);
+  myproc()->killed = 1;    
   return 0;
 }
 
@@ -26,15 +25,12 @@ sigdefault_stop(void)
 int *
 sigdefault_dump(void)
 {
-  struct proc *currproc = myproc();
   cprintf("segmentation fault : core dumped\n");
-  terminate(currproc->pid);
-  return 0;
+  myproc()->killed = 1;       
 }
 
 int *
 sigdefault_ign(void)
 {
- cprintf("signal ignored\n");
  return 0;
 }

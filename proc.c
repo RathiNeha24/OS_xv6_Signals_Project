@@ -6,6 +6,7 @@
 #include "x86.h"
 #include "proc.h"
 #include "spinlock.h"
+#include "signals.h"
 
 struct {
   struct spinlock lock;
@@ -94,9 +95,9 @@ found:
     p->sigactions[i].handler = SIG_DFL;
 
   p->pendingsig = 0;
-  p->sig_tf = 0;
-  p->sig_return = 0;
   p->sigmask = 0;
+  p->saved_mask = 0;
+  p->handler = 0;          // 1 while a signal handler is running
 
   release(&ptable.lock);
 
@@ -207,12 +208,16 @@ fork(void)
   if((np->pgdir = copyuvm(curproc->pgdir, curproc->sz)) == 0){
     kfree(np->kstack);
     np->kstack = 0;
+    kfree((char*)np->sig_tf);
+    np->sig_tf = 0;
     np->state = UNUSED;
     return -1;
   }
   np->sz = curproc->sz;
   np->parent = curproc;
   *np->tf = *curproc->tf;
+  memmove(np->sigactions, curproc->sigactions, sizeof(curproc->sigactions));
+  np->sigmask = curproc->sigmask;
 
   // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
@@ -262,6 +267,7 @@ exit(void)
   curproc->cwd = 0;
 
   acquire(&ptable.lock);
+  sigsend(curproc->parent, SIGCHLD);
 
   // Parent might be sleeping in wait().
   wakeup1(curproc->parent);
@@ -303,12 +309,13 @@ wait(void)
         pid = p->pid;
         kfree(p->kstack);
         p->kstack = 0;
+        kfree((char*)p->sig_tf);
+        p->sig_tf = 0;
         freevm(p->pgdir);
         p->pid = 0;
         p->parent = 0;
         p->name[0] = 0;
-        p->
-        killed = 0;
+        p->killed = 0;
         p->state = UNUSED;
         release(&ptable.lock);
         return pid;
@@ -406,6 +413,15 @@ yield(void)
   release(&ptable.lock);
 }
 
+void
+stop(void)
+{
+  acquire(&ptable.lock);
+  myproc()->state = STOPPED;
+  sched();
+  release(&ptable.lock);
+}
+
 // A fork child's very first scheduling by scheduler()
 // will swtch here.  "Return" to user space.
 void
@@ -492,18 +508,20 @@ wakeup(void *chan)
 // phir just hands it off to sigsend who actually does the work furhter 
 int kill(int pid, int signum) {
   struct proc *p;
-
   // signum has to be a real signal number, 
   if(signum < 0 || signum >= NSIG)
     return -1;
 
+  acquire(&ptable.lock);
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
     if(p->pid == pid){
       // found the process so now send the signal to it
       sigsend(p, signum);
+      release(&ptable.lock);
       return 0;
     }
   }
+  release(&ptable.lock);
 
   return -1;   // no process with this pid was found
 }
@@ -517,7 +535,7 @@ void sigsend(struct proc *p, int signum) {
   p->pendingsig |= (1 << signum);
 
   if(signum == SIGKILL){
-   
+
     p->killed = 1;
     
     if(p->state == SLEEPING || p->state == STOPPED)
@@ -526,8 +544,9 @@ void sigsend(struct proc *p, int signum) {
   }
 
   if(signum == SIGSTOP){
-    if(p->state == RUNNABLE || p->state == SLEEPING)
-      p->state = STOPPED;
+    p->pendingsig &= ~(1 << SIGCONT);   
+    if(p->state == SLEEPING)
+      p->state = RUNNABLE;
     return;
   }
 
@@ -556,7 +575,7 @@ procdump(void)
   [RUNNABLE]  "runble",
   [RUNNING]   "run   ",
   [ZOMBIE]    "zombie",
-  [STOPPED]   "stopped" //process paused bcoz of sigstop
+  [STOPPED]   "stop"
   };
   
   int i;

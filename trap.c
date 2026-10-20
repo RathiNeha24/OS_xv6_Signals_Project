@@ -51,6 +51,8 @@ trap(struct trapframe *tf)
       exit();
     if(myproc() && (tf->cs & 3) == DPL_USER)
       check_pending_signals(tf);
+    if(myproc()->killed)
+      exit();
     return;
   }
 
@@ -120,6 +122,24 @@ trap(struct trapframe *tf)
   
   if(myproc() && (tf->cs&3) == DPL_USER)
     check_pending_signals(tf);
+  if(myproc() && myproc()->killed && (tf->cs&3) == DPL_USER)
+    exit();
+
+}
+
+void
+default_action(int sig)
+{
+  switch(sig){
+  case SIGTERM: case SIGKILL: case SIGUSR1: case SIGINT:
+    sigdefault_term(); break;
+  case SIGSEGV: case SIGILL:
+    sigdefault_dump(); break;
+  case SIGSTOP:
+    sigdefault_stop(); break;
+  default:
+    sigdefault_ign(); break;
+  }
 }
 
 void
@@ -127,16 +147,31 @@ check_pending_signals(struct trapframe *tf)
 {
   struct proc *p = myproc();
   int i;
-  uint ret;
+  uint ret, h;
 
+  if(p == 0){
+    return;
+  }
   for(i = 0; i < NSIG; i++){
     if((p->pendingsig & (1 << i)) && !(p->sigmask & (1 << i))){
-      if(p->sigactions[i].handler == SIG_DFL ||
-         (uint)p->sigactions[i].handler == SIG_IGN)
+      h = (uint)p->sigactions[i].handler;
+      if(h != SIG_DFL && h != SIG_IGN && p->handler)
         continue;
 
       p->pendingsig &= ~(1 << i);
+
+      if(h == SIG_IGN)
+        continue;
+      if(h == SIG_DFL){
+        default_action(i);
+        if(p->killed)
+          return;
+        continue;
+      }
         memmove(p->sig_tf, tf, sizeof(struct trapframe));
+      p->saved_mask = p->sigmask;
+      p->sigmask = ~((1 << SIGKILL) | (1 << SIGSTOP));
+      p->handler = 1;
 
         uint sigret_size = invoke_sigret_end - invoke_sigret_start;
         tf->esp -= sigret_size;
@@ -159,8 +194,8 @@ if(copyout(p->pgdir, tf->esp, (char*)&ret, 4) < 0){
   p->killed = 1;
   return;
 }
-tf->eip = (uint)p->sigactions[i].handler;
-  break;
+tf->eip = h;
+  return;
     }
   }
 }

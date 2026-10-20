@@ -9,6 +9,7 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct trapframe;
 
 // bio.c
 void            binit(void);
@@ -121,6 +122,8 @@ void            userinit(void);
 int             wait(void);
 void            wakeup(void*);
 void            yield(void);
+void            stop(void);
+void            sigsend(struct proc*, int);
 
 // swtch.S
 void            swtch(struct context**, struct context*);
@@ -165,6 +168,8 @@ void            idtinit(void);
 extern uint     ticks;
 void            tvinit(void);
 extern struct spinlock tickslock;
+void            check_pending_signals(struct trapframe*);
+void            default_action(int);
 
 // uart.c
 void            uartinit(void);
@@ -186,6 +191,12 @@ void            switchuvm(struct proc*);
 void            switchkvm(void);
 int             copyout(pde_t*, uint, void*, uint);
 void            clearpteu(pde_t *pgdir, char *uva);
+
+//signals.c
+int*            sigdefault_term(void);
+int*            sigdefault_stop(void);
+int*            sigdefault_dump(void);
+int*            sigdefault_ign(void);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x)/sizeof((x)[0]))

@@ -127,12 +127,14 @@ sys_sigreturn(void)
 {
   struct proc *p = myproc();
 
-  if(p->sig_tf == 0)
+  if(!p->handler)
     return -1;
 
   memmove(p->tf, p->sig_tf, sizeof(struct trapframe));
+  p->sigmask = p->saved_mask;
+  p->handler = 0;
 
-  return 0;
+  return p->tf->eax;
 }
 
 int
@@ -145,6 +147,8 @@ sys_sigprocmask(void)
   if(argint(0, &op) < 0)
     return -1;
 
+  mask &= ~((1 << SIGKILL) | (1 << SIGSTOP));
+   uint old = p->sigmask;
   if(argint(1, &mask) < 0)
     return -1;
 
@@ -155,5 +159,5 @@ sys_sigprocmask(void)
   else
     return -1;
 
-  return 0;
+  return old;
 }
