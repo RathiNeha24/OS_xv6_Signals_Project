@@ -17,7 +17,7 @@ int
 sys_exit(void)
 {
   exit();
-  return 0;  // not reached
+  return 0;
 }
 
 int
@@ -34,8 +34,7 @@ sys_kill(void)
   if(argint(0, &pid) < 0)
     return -1;
   if(argint(1, &signum) < 0)
-     return -1;
-  //now actually go kill/signal that process
+    return -1;
   return kill(pid, signum);
 }
 
@@ -80,8 +79,6 @@ sys_sleep(void)
   return 0;
 }
 
-// return how many clock tick interrupts have occurred
-// since start.
 int
 sys_uptime(void)
 {
@@ -114,7 +111,7 @@ sys_sigaction(void)
     return -1;
 
   if(signum == SIGKILL || signum == SIGSTOP)
-  return -1;
+    return -1;
 
   *oldsa = p->sigactions[signum];
   p->sigactions[signum] = *sa;
@@ -140,24 +137,54 @@ sys_sigreturn(void)
 int
 sys_sigprocmask(void)
 {
-  int op;
+  int how;
   int mask;
   struct proc *p = myproc();
 
-  if(argint(0, &op) < 0)
+  if(argint(0, &how) < 0)
     return -1;
-
-  mask &= ~((1 << SIGKILL) | (1 << SIGSTOP));
-   uint old = p->sigmask;
   if(argint(1, &mask) < 0)
     return -1;
 
-  if(op == SIG_BLOCK)
-    p->sigmask |= mask;
-  else if(op == SIG_UNBLOCK)
-    p->sigmask &= ~mask;
+  if(mask < 0 || mask >= (1 << NSIG))
+    return -1;
+
+  mask = mask & ~((1 << SIGKILL) | (1 << SIGSTOP));
+
+  if(how == SIG_BLOCK)
+    p->sigmask = p->sigmask | mask;
+  else if(how == SIG_UNBLOCK)
+    p->sigmask = p->sigmask & ~mask;
   else
     return -1;
 
-  return old;
+  return 0;
+}
+
+int
+sys_pause(void)
+{
+  struct proc *p = myproc();
+  int i;
+
+  acquire(&tickslock);
+  while(1){
+    if(p->killed){
+      release(&tickslock);
+      return -1;
+    }
+    for(i = 0; i < NSIG; i++){
+      if((p->pendingsig & (1 << i)) == 0)
+        continue;
+      if(p->sigmask & (1 << i))
+        continue;
+      if((uint)p->sigactions[i].handler == SIG_DFL && (i == SIGCONT || i == SIGCHLD || i == SIGVTALRM))
+        continue;
+      if((uint)p->sigactions[i].handler == SIG_IGN)
+        continue;
+      release(&tickslock);
+      return -1;
+    }
+    sleep(&ticks, &tickslock);
+  }
 }

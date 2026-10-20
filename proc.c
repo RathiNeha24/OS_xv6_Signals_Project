@@ -189,9 +189,6 @@ growproc(int n)
   return 0;
 }
 
-// Create a new process copying p as the parent.
-// Sets up stack to return as if from system call.
-// Caller must set state of returned proc to RUNNABLE.
 int
 fork(void)
 {
@@ -199,12 +196,10 @@ fork(void)
   struct proc *np;
   struct proc *curproc = myproc();
 
-  // Allocate process.
   if((np = allocproc()) == 0){
     return -1;
   }
 
-  // Copy process state from proc.
   if((np->pgdir = copyuvm(curproc->pgdir, curproc->sz)) == 0){
     kfree(np->kstack);
     np->kstack = 0;
@@ -219,7 +214,6 @@ fork(void)
   memmove(np->sigactions, curproc->sigactions, sizeof(curproc->sigactions));
   np->sigmask = curproc->sigmask;
 
-  // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
 
   for(i = 0; i < NOFILE; i++)
@@ -531,13 +525,12 @@ int kill(int pid, int signum) {
 // and for a few special signals it also does something  righ away
 
 void sigsend(struct proc *p, int signum) {
-  
+
   p->pendingsig |= (1 << signum);
 
   if(signum == SIGKILL){
-
+    p->pendingsig &= ~(1 << SIGKILL);
     p->killed = 1;
-    
     if(p->state == SLEEPING || p->state == STOPPED)
       p->state = RUNNABLE;
     return;
@@ -551,6 +544,7 @@ void sigsend(struct proc *p, int signum) {
   }
 
   if(signum == SIGCONT){
+    p->pendingsig &= ~(1 << SIGCONT);
     p->pendingsig &= ~(1 << SIGSTOP);
     if(p->state == STOPPED)
       p->state = RUNNABLE;
