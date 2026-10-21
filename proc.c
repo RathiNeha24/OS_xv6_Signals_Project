@@ -13,6 +13,8 @@ struct {
   struct proc proc[NPROC];
 } ptable;
 
+int foreground_pid = 0; //thats the pid of the curr foreground process 0 is none or shell
+
 static struct proc *initproc;
 
 int nextpid = 1;
@@ -311,6 +313,11 @@ wait(void)
         p->name[0] = 0;
         p->killed = 0;
         p->state = UNUSED;
+        release(&ptable.lock);
+        return pid;
+      }
+      if(p->state == STOPPED){
+        pid = p->pid;
         release(&ptable.lock);
         return pid;
       }

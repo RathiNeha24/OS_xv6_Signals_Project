@@ -188,3 +188,13 @@ sys_pause(void)
     sleep(&ticks, &tickslock);
   }
 }
+
+int
+sys_setfgpid(void)
+{
+  int pid;
+  if(argint(0, &pid) < 0)
+    return -1;
+  foreground_pid = pid;
+  return 0;
+}

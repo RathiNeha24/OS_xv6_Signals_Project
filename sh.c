@@ -3,6 +3,8 @@
 #include "types.h"
 #include "user.h"
 #include "fcntl.h"
+#include <string.h>
+
 
 // Parsed command representation
 #define EXEC  1
@@ -12,6 +14,20 @@
 #define BACK  5
 
 #define MAXARGS 10
+
+
+#define MAXJOBS 16
+
+struct job {
+  int id;                // job number shown to user (1-based)
+  int pid;               // process pid
+  int state;             // 0=running(bg), 1=stopped
+  char cmd[64];          // command string (for display)
+};
+
+struct job jobs[MAXJOBS];
+int njobs = 0;
+
 
 struct cmd {
   int type;
@@ -164,9 +180,15 @@ main(void)
         printf(2, "cannot cd %s\n", buf+3);
       continue;
     }
-    if(fork1() == 0)
+    
+    int child_pid = fork1();
+    if(child_pid == 0)
       runcmd(parsecmd(buf));
-    wait();
+    setfgpid(child_pid);   // tell kernel whoos in foreground
+    wait();                // block until child exits OR is stopped
+    setfgpid(0);          // no foreground process anymore
+
+
   }
   exit();
 }
@@ -177,6 +199,31 @@ panic(char *s)
   printf(2, "%s\n", s);
   exit();
 }
+
+// Check for 'fg N'
+if(buf[0]=='f' && buf[1]=='g') {
+  int id = atoi(buf+3);
+  struct job *j = findjob_by_id(id);
+  if(j) {
+    kill(j->pid, SIGCONT);      
+    setfgpid(j->pid);          
+    wait();                    
+    setfgpid(0);
+    removejob(j->pid);
+  }
+  continue;
+}
+// Check for 'bg N'
+if(buf[0]=='b' && buf[1]=='g') {
+  int id = atoi(buf+3);
+  struct job *j = findjob_by_id(id);
+  if(j) {
+    kill(j->pid, SIGCONT);       
+    j->state = 0;               
+  }
+  continue;
+}
+
 
 int
 fork1(void)

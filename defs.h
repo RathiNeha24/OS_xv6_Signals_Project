@@ -104,6 +104,7 @@ int             pipewrite(struct pipe*, char*, int);
 
 //PAGEBREAK: 16
 // proc.c
+extern int      foreground_pid;
 int             cpuid(void);
 void            exit(void);
 int             fork(void);
@@ -124,6 +125,7 @@ void            wakeup(void*);
 void            yield(void);
 void            stop(void);
 void            sigsend(struct proc*, int);
+
 
 // swtch.S
 void            swtch(struct context**, struct context*);

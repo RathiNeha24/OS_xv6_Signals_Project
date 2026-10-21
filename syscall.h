@@ -24,3 +24,4 @@
 #define SYS_sigreturn 23
 #define SYS_sigprocmask 24
 #define SYS_pause 25
+#define SYS_setfgpid  26

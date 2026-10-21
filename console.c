@@ -213,6 +213,14 @@ consoleintr(int (*getc)(void))
         consputc(BACKSPACE);
       }
       break;
+    case C('C'):
+      if(foreground_pid > 0)
+        kill(foreground_pid, SIGINT);
+      break;
+    case C('Z'):
+      if(foreground_pid > 0)
+        kill(foreground_pid, SIGSTOP);
+      break;
     default:
       if(c != 0 && input.e-input.r < INPUT_BUF){
         c = (c == '\r') ? '\n' : c;

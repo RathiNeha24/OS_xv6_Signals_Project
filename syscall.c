@@ -107,6 +107,8 @@ extern int sys_sigaction(void);
 extern int sys_sigreturn(void);
 extern int sys_sigprocmask(void);
 extern int sys_pause(void);
+extern int sys_setfgpid(void);
+
 
 static int (*syscalls[])(void) = {
 [SYS_fork]    sys_fork,
@@ -133,7 +135,8 @@ static int (*syscalls[])(void) = {
 [SYS_sigaction] sys_sigaction,
 [SYS_sigreturn]    sys_sigreturn,
 [SYS_sigprocmask] sys_sigprocmask,
-[SYS_pause]       sys_pause
+[SYS_pause]       sys_pause,
+[SYS_setfgpid]    sys_setfgpid,
 };
 
 void
