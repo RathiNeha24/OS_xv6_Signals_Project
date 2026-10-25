@@ -126,7 +126,6 @@ void            yield(void);
 void            stop(void);
 void            sigsend(struct proc*, int);
 
-
 // swtch.S
 void            swtch(struct context**, struct context*);
 

@@ -3,8 +3,6 @@
 #include "types.h"
 #include "user.h"
 #include "fcntl.h"
-#include <string.h>
-
 
 // Parsed command representation
 #define EXEC  1
@@ -14,8 +12,6 @@
 #define BACK  5
 
 #define MAXARGS 10
-
-
 #define MAXJOBS 16
 
 struct job {
@@ -27,7 +23,6 @@ struct job {
 
 struct job jobs[MAXJOBS];
 int njobs = 0;
-
 
 struct cmd {
   int type;
@@ -157,6 +152,29 @@ getcmd(char *buf, int nbuf)
   return 0;
 }
 
+struct job*
+findjob_by_id(int id)
+{
+  int i;
+  for(i=0; i<njobs; i++)
+    if(jobs[i].id == id)
+      return &jobs[i];
+  return 0;
+}
+
+void
+removejob(int pid)
+{
+  int i, j;
+  for(i=0; i<njobs; i++)
+    if(jobs[i].pid == pid){
+      for(j=i; j<njobs-1; j++)
+        jobs[j] = jobs[j+1];
+      njobs--;
+      return;
+    }
+}
+
 int
 main(void)
 {
@@ -180,7 +198,7 @@ main(void)
         printf(2, "cannot cd %s\n", buf+3);
       continue;
     }
-    
+
     int child_pid = fork1();
     if(child_pid == 0)
       runcmd(parsecmd(buf));
@@ -188,6 +206,29 @@ main(void)
     wait();                // block until child exits OR is stopped
     setfgpid(0);          // no foreground process anymore
 
+
+if(buf[0]=='f' && buf[1]=='g') {
+  int id = atoi(buf+3);
+  struct job *j = findjob_by_id(id);
+  if(j) {
+    kill(j->pid, SIGCONT);
+    setfgpid(j->pid);
+    wait();
+    setfgpid(0);
+    removejob(j->pid);
+  }
+  continue;
+}
+
+if(buf[0]=='b' && buf[1]=='g') {
+  int id = atoi(buf+3);
+  struct job *j = findjob_by_id(id);
+  if(j) {
+    kill(j->pid, SIGCONT);
+    j->state = 0;
+  }
+  continue;
+}
 
   }
   exit();
@@ -199,31 +240,6 @@ panic(char *s)
   printf(2, "%s\n", s);
   exit();
 }
-
-// Check for 'fg N'
-if(buf[0]=='f' && buf[1]=='g') {
-  int id = atoi(buf+3);
-  struct job *j = findjob_by_id(id);
-  if(j) {
-    kill(j->pid, SIGCONT);      
-    setfgpid(j->pid);          
-    wait();                    
-    setfgpid(0);
-    removejob(j->pid);
-  }
-  continue;
-}
-// Check for 'bg N'
-if(buf[0]=='b' && buf[1]=='g') {
-  int id = atoi(buf+3);
-  struct job *j = findjob_by_id(id);
-  if(j) {
-    kill(j->pid, SIGCONT);       
-    j->state = 0;               
-  }
-  continue;
-}
-
 
 int
 fork1(void)

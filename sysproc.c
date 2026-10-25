@@ -17,7 +17,7 @@ int
 sys_exit(void)
 {
   exit();
-  return 0;
+  return 0;  // not reached
 }
 
 int
@@ -78,7 +78,8 @@ sys_sleep(void)
   release(&tickslock);
   return 0;
 }
-
+// return how many clock tick interrupts have occurred
+// since start.
 int
 sys_uptime(void)
 {

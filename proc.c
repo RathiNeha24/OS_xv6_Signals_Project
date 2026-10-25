@@ -121,6 +121,7 @@ found:
   // Leave room for trap frame.
   sp -= sizeof *p->tf;
   p->tf = (struct trapframe*)sp;
+
   // Set up new context to start executing at forkret,
   // which returns to trapret.
   sp -= 4;
@@ -133,6 +134,7 @@ found:
 
   return p;
 }
+
 //PAGEBREAK: 32
 // Set up first user process.
 void
@@ -201,6 +203,7 @@ fork(void)
   int i, pid;
   struct proc *np;
   struct proc *curproc = myproc();
+
   // Allocate process.
   if((np = allocproc()) == 0){
     return -1;
@@ -218,6 +221,7 @@ fork(void)
   np->sz = curproc->sz;
   np->parent = curproc;
   *np->tf = *curproc->tf;
+
   memmove(np->sigactions, curproc->sigactions, sizeof(curproc->sigactions));
   np->sigmask = curproc->sigmask;
   // Clear %eax so that fork returns 0 in the child.
@@ -529,7 +533,6 @@ int kill(int pid, int signum) {
     }
   }
   release(&ptable.lock);
-
   return -1;
 }
 
