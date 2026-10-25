@@ -13,21 +13,14 @@ void freerange(void *vstart, void *vend);
 extern char end[]; // first address after kernel loaded from ELF file
                    // defined by the kernel linker script in kernel.ld
 
-struct free_frame {
-  uint pa;
-  struct free_frame *prev;
-  struct free_frame *next;
+struct run {
+  struct run *next;
 };
-
-#define MAX_FREE_FRAMES (PHYSTOP / PGSIZE)
-
-struct free_frame frame_nodes[MAX_FREE_FRAMES];
 
 struct {
   struct spinlock lock;
   int use_lock;
-  struct free_frame *head;
-  struct free_frame *tail;
+  struct run *freelist;
 } kmem;
 
 // Initialization happens in two phases.
@@ -66,7 +59,7 @@ freerange(void *vstart, void *vend)
 void
 kfree(char *v)
 {
-  struct free_frame *node;
+  struct run *r;
 
   if((uint)v % PGSIZE || v < end || V2P(v) >= PHYSTOP)
     panic("kfree");
@@ -76,16 +69,9 @@ kfree(char *v)
 
   if(kmem.use_lock)
     acquire(&kmem.lock);
-
-  node = &frame_nodes[V2P(v) / PGSIZE];
-  node->pa = V2P(v);
-  node->prev = 0;
-  node->next = kmem.head;
-  if(kmem.head)
-    kmem.head->prev = node;
-  else
-    kmem.tail = node;
-  kmem.head = node;
+  r = (struct run*)v;
+  r->next = kmem.freelist;
+  kmem.freelist = r;
   if(kmem.use_lock)
     release(&kmem.lock);
 }
@@ -96,23 +82,15 @@ kfree(char *v)
 char*
 kalloc(void)
 {
-  struct free_frame *node;
-  uint pa;
+  struct run *r;
+
   if(kmem.use_lock)
     acquire(&kmem.lock);
-  node = kmem.head;
-  if(node){
-    kmem.head = node->next;
-
-    if(kmem.head)
-      kmem.head->prev = 0;
-    else
-      kmem.tail = 0;
-    pa = node->pa;
-  }
+  r = kmem.freelist;
+  if(r)
+    kmem.freelist = r->next;
   if(kmem.use_lock)
     release(&kmem.lock);
-  if(node)
-    return P2V(pa);
-  return 0;
+  return (char*)r;
 }
+
