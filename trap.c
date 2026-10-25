@@ -119,7 +119,7 @@ trap(struct trapframe *tf)
   // Check if the process has been killed since we yielded
   if(myproc() && myproc()->killed && (tf->cs&3) == DPL_USER)
     exit();
-  
+
   if(myproc() && (tf->cs&3) == DPL_USER)
     check_pending_signals(tf);
   if(myproc() && myproc()->killed && (tf->cs&3) == DPL_USER)

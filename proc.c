@@ -100,7 +100,7 @@ found:
   p->handler = 0;          // 1 while a signal handler is running
 
   release(&ptable.lock);
-
+  // Allocate kernel stack.
   if((p->kstack = kalloc()) == 0){
     p->state = UNUSED;
     return 0;
@@ -116,10 +116,11 @@ found:
   memset(p->sig_tf, 0, sizeof(*p->sig_tf));
 
   sp = p->kstack + KSTACKSIZE;
-
+  // Leave room for trap frame.
   sp -= sizeof *p->tf;
   p->tf = (struct trapframe*)sp;
-
+  // Set up new context to start executing at forkret,
+  // which returns to trapret.
   sp -= 4;
   *(uint*)sp = (uint)trapret;
 
@@ -189,17 +190,21 @@ growproc(int n)
   return 0;
 }
 
+// Create a new process copying p as the parent.
+// Sets up stack to return as if from system call.
+// Caller must set state of returned proc to RUNNABLE.
 int
 fork(void)
 {
   int i, pid;
   struct proc *np;
   struct proc *curproc = myproc();
-
+  // Allocate process.
   if((np = allocproc()) == 0){
     return -1;
   }
 
+  // Copy process state from proc.
   if((np->pgdir = copyuvm(curproc->pgdir, curproc->sz)) == 0){
     kfree(np->kstack);
     np->kstack = 0;
@@ -213,7 +218,7 @@ fork(void)
   *np->tf = *curproc->tf;
   memmove(np->sigactions, curproc->sigactions, sizeof(curproc->sigactions));
   np->sigmask = curproc->sigmask;
-
+  // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
 
   for(i = 0; i < NOFILE; i++)
@@ -498,11 +503,12 @@ wakeup(void *chan)
   release(&ptable.lock);
 }
 
-// this just finds the process with the given pid
-// phir just hands it off to sigsend who actually does the work furhter 
+// Kill the process with the given pid.
+// Process won't exit until it returns
+// to user space (see trap in trap.c).
 int kill(int pid, int signum) {
   struct proc *p;
-  // signum has to be a real signal number, 
+  // signum has to be a real signal number,
   if(signum < 0 || signum >= NSIG)
     return -1;
 
@@ -517,12 +523,9 @@ int kill(int pid, int signum) {
   }
   release(&ptable.lock);
 
-  return -1;   // no process with this pid was found
+  return -1;
 }
 
-// this function actually delivers a signal to a process.
-// it just marks the signal as pending...
-// and for a few special signals it also does something  righ away
 
 void sigsend(struct proc *p, int signum) {
 
@@ -537,7 +540,7 @@ void sigsend(struct proc *p, int signum) {
   }
 
   if(signum == SIGSTOP){
-    p->pendingsig &= ~(1 << SIGCONT);   
+    p->pendingsig &= ~(1 << SIGCONT);
     if(p->state == SLEEPING)
       p->state = RUNNABLE;
     return;
@@ -571,7 +574,7 @@ procdump(void)
   [ZOMBIE]    "zombie",
   [STOPPED]   "stop"
   };
-  
+
   int i;
   struct proc *p;
   char *state;
