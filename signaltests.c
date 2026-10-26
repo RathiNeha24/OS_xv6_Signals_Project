@@ -283,14 +283,196 @@ void sigchldtest(void) {
   report("sigchld", cnt == 3);
 }
 
+void ctrlztest(void) {
+  int fds[2], pid, ok = 1;
+  resetall();
+  setsig(SIGCHLD, h_cnt);
+  pid = startjob(fds, 0);
+  if(pid < 0){
+    report("ctrl-z", 0);
+    return;
+  }
+  waitbytes(fds[0], 3);
+  kill(pid, SIGSTOP);
+  sleep(10);
+  kill(pid, SIGCONT);
+  sleep(10);
+  if(cnt != 0)
+    ok = 0;
+  kill(pid, SIGKILL);
+  if(wait() != pid)
+    ok = 0;
+  sleep(2);
+  if(cnt != 1)
+    ok = 0;
+  readbytes(fds[0]);
+  close(fds[0]);
+  report("ctrl-z", ok);
+}
+
+void bgtest(void) {
+  int fds[2], pid, ok = 1, start;
+  resetall();
+  pid = startjob(fds, 6);
+  if(pid < 0){
+    report("bg", 0);
+    return;
+  }
+  start = uptime();
+  waitbytes(fds[0], 3);
+  sleep(2);
+  if(uptime() - start < 2)
+    ok = 0;
+  if(wait() != pid)
+    ok = 0;
+  if(readbytes(fds[0]) != 3)
+    ok = 0;
+  close(fds[0]);
+  report("bg", ok);
+}
+
+void bgfgtest(void) {
+  int fds[2], pid, ok = 1;
+  resetall();
+  pid = startjob(fds, 10);
+  if(pid < 0){
+    report("bg then fg", 0);
+    return;
+  }
+  waitbytes(fds[0], 2);
+  kill(pid, SIGSTOP);
+  sleep(10);
+  kill(pid, SIGCONT);
+  waitbytes(fds[0], 3);
+  kill(pid, SIGSTOP);
+  sleep(10);
+  kill(pid, SIGCONT);
+  if(wait() != pid)
+    ok = 0;
+  if(readbytes(fds[0]) != 5)
+    ok = 0;
+  close(fds[0]);
+  report("bg then fg", ok);
+}
+
+void pausetest(void) {
+  int fds[2], pid, ok = 1;
+  char c = 'n';
+
+  resetall();
+  setsig(SIGUSR1, h_cnt);
+  if(pipe(fds) < 0){
+    report("pause", 0);
+    return;
+  }
+  pid = fork();
+  if(pid == 0){
+    close(fds[0]);
+    write(fds[1], "r", 1);
+    while(cnt == 0)
+      pause();
+    c = cnt == 1 ? 'y' : 'n';
+    write(fds[1], &c, 1);
+    exit();
+  }
+  close(fds[1]);
+  read(fds[0], &c, 1);
+  sleep(5);
+  kill(pid, SIGUSR1);
+  c = 'n';
+  read(fds[0], &c, 1);
+  wait();
+  close(fds[0]);
+  if(c != 'y')
+    ok = 0;
+  report("pause", ok);
+}
+
+void execchild(int fd) {
+  kill(getpid(), SIGUSR1);
+  sleep(2);
+  write(fd, "y", 1);
+  exit();
+}
+
+int execsurvives(int ignore) {
+  int fds[2], pid, n;
+  char c, num[2];
+  char *argv[4];
+
+  if(pipe(fds) < 0)
+    return 0;
+  pid = fork();
+  if(pid == 0){
+    close(fds[0]);
+    if(ignore)
+      IGN(SIGUSR1);
+    else
+      setsig(SIGUSR1, h_cnt);
+    num[0] = '0' + fds[1];
+    num[1] = 0;
+    argv[0] = "signaltests";
+    argv[1] = "exec";
+    argv[2] = num;
+    argv[3] = 0;
+    exec("signaltests", argv);
+    exit();
+  }
+  close(fds[1]);
+  n = read(fds[0], &c, 1);
+  close(fds[0]);
+  wait();
+  return n == 1;
+}
+
+void exectest(void) {
+  int ok = 1;
+  resetall();
+  if(execsurvives(1) != 1)
+    ok = 0;
+  if(execsurvives(0) != 0)
+    ok = 0;
+  report("exec", ok);
+}
+
+void fgtest(void) {
+  int fds[2], pid, ok = 1;
+  resetall();
+  pid = startjob(fds, 8);
+  if(pid < 0){
+    report("fg", 0);
+    return;
+  }
+  waitbytes(fds[0], 2);
+  kill(pid, SIGSTOP);
+  sleep(20);
+  kill(pid, SIGCONT);
+  if(wait() != pid)
+    ok = 0;
+  if(readbytes(fds[0]) != 6)
+    ok = 0;
+  close(fds[0]);
+  report("fg", ok);
+}
+
 int main(int argc, char *argv[]) {
+  if(argc == 3 && strcmp(argv[1], "exec") == 0)
+    execchild(argv[2][0] - '0');
+
   sigactiontest();
   killtest();
+  sigreturntest();
   handlertest();
   sigprocmasktest();
   defaulttest();
   ignoretest();
   stopconttest();
   sigchldtest();
+  pausetest();
+  exectest();
+  bgtest();
+  ctrlztest();
+  fgtest();
+  bgfgtest();
   exit();
 }
