@@ -7,19 +7,16 @@
 #include "x86.h"
 #include "proc.h"
 
-
 int *
 sigdefault_term(void)
 {
   myproc()->killed = 1;
-  return 0;
 }
 
 int *
 sigdefault_stop(void)
 {
   stop();
-  return 0;
 }
 
 int *
@@ -32,5 +29,4 @@ sigdefault_dump(void)
 int *
 sigdefault_ign(void)
 {
- return 0;
 }
