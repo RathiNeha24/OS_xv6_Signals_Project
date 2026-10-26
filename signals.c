@@ -11,7 +11,7 @@
 int *
 sigdefault_term(void)
 {
-  myproc()->killed = 1;    
+  myproc()->killed = 1;
   return 0;
 }
 
@@ -26,7 +26,7 @@ int *
 sigdefault_dump(void)
 {
   cprintf("segmentation fault : core dumped\n");
-  myproc()->killed = 1;       
+  myproc()->killed = 1;
 }
 
 int *

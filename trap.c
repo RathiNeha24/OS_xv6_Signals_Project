@@ -35,7 +35,6 @@ idtinit(void)
   lidt(idt, sizeof(idt));
 }
 
-
 void check_pending_signals(struct trapframe *);
 
 //PAGEBREAK: 41
@@ -124,7 +123,6 @@ trap(struct trapframe *tf)
     check_pending_signals(tf);
   if(myproc() && myproc()->killed && (tf->cs&3) == DPL_USER)
     exit();
-
 }
 
 void
