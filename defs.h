@@ -110,7 +110,6 @@ void            exit(void);
 int             fork(void);
 int             growproc(int);
 int             kill(int, int);
-void		sigsend(struct proc*, int);
 struct cpu*     mycpu(void);
 struct proc*    myproc();
 void            pinit(void);
@@ -193,11 +192,11 @@ void            switchkvm(void);
 int             copyout(pde_t*, uint, void*, uint);
 void            clearpteu(pde_t *pgdir, char *uva);
 
-//signals.c
-int*            sigdefault_term(void);
-int*            sigdefault_stop(void);
-int*            sigdefault_dump(void);
-int*            sigdefault_ign(void);
+// signals.c
+void            sigdefault_term(void);
+void            sigdefault_stop(void);
+void            sigdefault_dump(void);
+void            sigdefault_ign(void);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x)/sizeof((x)[0]))

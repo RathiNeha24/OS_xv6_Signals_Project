@@ -6,7 +6,6 @@
 #include "defs.h"
 #include "x86.h"
 #include "elf.h"
-#include "signals.h"
 
 int
 exec(char *path, char **argv)
@@ -98,7 +97,7 @@ exec(char *path, char **argv)
   for(i = 0; i < NSIG; i++){
     if((uint)curproc->sigactions[i].handler != SIG_IGN)
       curproc->sigactions[i].handler = SIG_DFL;
-}
+  }
   oldpgdir = curproc->pgdir;
   curproc->pgdir = pgdir;
   curproc->sz = sz;

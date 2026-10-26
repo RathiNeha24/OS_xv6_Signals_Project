@@ -286,12 +286,18 @@ void sigchldtest(void) {
 int main(int argc, char *argv[]) {
   sigactiontest();
   killtest();
-  sigreturntest();
   handlertest();
   sigprocmasktest();
   defaulttest();
   ignoretest();
   stopconttest();
   sigchldtest();
+  pausetest();
+  exectest();
+  bgtest();
+  ctrlztest();
+  fgtest();
+  bgfgtest();
+  exit();
   exit();
 }

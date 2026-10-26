@@ -98,14 +98,12 @@ sys_sigaction(void)
   struct sigaction *sa;
   struct sigaction *oldsa;
   struct proc *p = myproc();
+  int sa_int, oldsa_int;
 
   if(argint(0, &signum) < 0)
     return -1;
 
-  if(argptr(1, (char**)&sa, sizeof(*sa)) < 0)
-    return -1;
-
-  if(argptr(2, (char**)&oldsa, sizeof(*oldsa)) < 0)
+  if(argint(1, &sa_int) < 0 || argint(2, &oldsa_int) < 0)
     return -1;
 
   if(signum < 0 || signum >= NSIG)
@@ -114,8 +112,16 @@ sys_sigaction(void)
   if(signum == SIGKILL || signum == SIGSTOP)
     return -1;
 
-  *oldsa = p->sigactions[signum];
-  p->sigactions[signum] = *sa;
+  if(oldsa_int != 0){
+    if(argptr(2, (char**)&oldsa, sizeof(*oldsa)) < 0)
+      return -1;
+    *oldsa = p->sigactions[signum];
+  }
+  if(sa_int != 0){
+    if(argptr(1, (char**)&sa, sizeof(*sa)) < 0)
+      return -1;
+    p->sigactions[signum] = *sa;
+  }
 
   return 0;
 }
