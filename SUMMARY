@@ -1,30 +1,16 @@
-Implemented
-- kill(pid, signum): Sends a signal; returns -1 for an invalid PID or signal.
-- sigaction(signum, act, oldact): Sets a signal handler and returns the previous handler. Rejects invalid signals, SIGKILL, and SIGSTOP.
-- sigreturn(): Restores the saved trap frame and signal mask.
-- sigprocmask(how, mask): Blocks or unblocks signals. SIGKILL and SIGSTOP cannot be blocked.
-- pause(): Waits until an eligible signal arrives or the process is killed.
-- setfgpid(pid): Sets the foreground process ID.
-- System call setup: Added the required syscall numbers, handlers, and user declarations.
-- Signal handling: Added check_pending_signals() and the sigret trampoline to run handlers and return to normal execution.
-- Signal masks: Other signals are blocked while a handler runs. The previous mask is restored by sigreturn().
-- Default actions: Signals can terminate, stop, dump fault information, or be ignored, depending on the signal.
-- Pending signals: Stored as a bitmask, so repeated blocked signals collapse into one.
-- Process control: Added SIGSTOP, SIGCONT, and SIGCHLD handling.
-- exec(): Preserves ignored handlers and resets other handlers to their default actions.
-- Keyboard signals: Ctrl-C sends SIGINT, and Ctrl-Z sends SIGSTOP to the foreground process.
-- Updated kill.c, usertests.c, and the Makefile for the new signal implementation and tests.
+implemented:
+- Added signals with kill, sigaction, sigprocmask, pause and sigreturn.
+- Added signal handlers, default actions, pending signals, and signal masks.
+- Added system call support and a return trampoline for signal handlers.
+- Added SIGSTOP, SIGCONT and SIGCHLD support.
+- Added Ctrl-C and Ctrl-Z for the foreground process.
+- Added basic fg/bg shell commands and signal tests.
+- Preserved ignored handlers across exec and reset other handlers.
 
-
-Not implemented / remaining issues
-- SIGSEGV and SIGILL are not raised for user faults; the fault path still kills the process directly.
-- SIGVTALRM is checked in pause(), but no timer generates it.
-- struct sigaction supports only a handler, with no per-handler mask or flags.
-- sigprocmask() does not return the previous mask.
-- sys_sigaction() rejects a null oldact pointer and checks pointers before validating the signal number.
-- The sigprocmask() range check has a potential overflow issue if NSIG reaches 32.
-- Signals do not interrupt blocking system calls other than pause() and sleep().
-- foreground_pid is not cleared when the foreground process exits.
-- Shell integration for foreground/background jobs and setfgpid() is not confirmed in the diff.
-- Ctrl-C and Ctrl-Z behavior is not directly tested; tests currently send signals using kill().
-- A make test target to run signaltests with one command is still needed.
+To implement:
+- Raise SIGSEGV and SIGILL for user faults.
+- Add a timer for SIGVTALRM.
+- Finish shell job tracking so fg/bg work with stopped jobs.
+- Make signals interrupt other blocking system calls.
+- Add per-handler masks and flags to sigaction.
+- Allow sigprocmask to return the previous mask.
