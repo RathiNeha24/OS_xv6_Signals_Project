@@ -557,7 +557,6 @@ void sigsend(struct proc *p, int signum) {
   }
 
   if(signum == SIGCONT){
-    p->pendingsig &= ~(1 << SIGCONT);
     p->pendingsig &= ~(1 << SIGSTOP);
     if(p->state == STOPPED)
       p->state = RUNNABLE;
