@@ -153,7 +153,7 @@ getcmd(char *buf, int nbuf)
 }
 
 struct job*
-findjob_by_id(int id)
+findjob(int id)
 {
   int i;
   for(i=0; i<njobs; i++)
@@ -209,7 +209,7 @@ main(void)
 
 if(buf[0]=='f' && buf[1]=='g') {
   int id = atoi(buf+3);
-  struct job *j = findjob_by_id(id);
+  struct job *j = findjob(id);
   if(j) {
     kill(j->pid, SIGCONT);
     setfgpid(j->pid);
@@ -222,7 +222,7 @@ if(buf[0]=='f' && buf[1]=='g') {
 
 if(buf[0]=='b' && buf[1]=='g') {
   int id = atoi(buf+3);
-  struct job *j = findjob_by_id(id);
+  struct job *j = findjob(id);
   if(j) {
     kill(j->pid, SIGCONT);
     j->state = 0;
