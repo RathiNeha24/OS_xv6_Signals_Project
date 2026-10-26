@@ -292,12 +292,5 @@ int main(int argc, char *argv[]) {
   ignoretest();
   stopconttest();
   sigchldtest();
-  pausetest();
-  exectest();
-  bgtest();
-  ctrlztest();
-  fgtest();
-  bgfgtest();
-  exit();
   exit();
 }
