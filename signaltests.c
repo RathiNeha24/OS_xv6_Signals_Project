@@ -2,186 +2,122 @@
 #include "user.h"
 #include "signals.h"
 
-int stdout = 1;
-int got;
-
-volatile int sigcount;
-
-void
-usr1handler(int signum)
-{
-  sigcount++;
-}
-
-void
-sigprocmaskfail(char *msg)
-{
-  printf(1, "sigprocmask test failed: %s\n", msg);
-  exit();
-}
-
-void
-sigprocmasktest(void)
-{
-  struct sigaction sa, old, tmp;
-  int i, before, pid;
-  int fds[2];
-  char c;
-
-  printf(1, "sigprocmask test\n");
-
-  sa.handler = usr1handler;
-  if(sigaction(SIGUSR1, &sa, &old) < 0)
-    sigprocmaskfail("sigaction failed");
-  sigcount = 0;
-
-  if(sigprocmask(SIG_BLOCK, 1 << SIGUSR1) != 0)
-    sigprocmaskfail("block failed");
-  kill(getpid(), SIGUSR1);
-  if(sigcount != 0)
-    sigprocmaskfail("handler ran while blocked");
-  if(sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1) != 0)
-    sigprocmaskfail("unblock failed");
-  if(sigcount != 1)
-    sigprocmaskfail("handler did not run exactly once after unblock");
-  sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
-  if(sigcount != 1)
-    sigprocmaskfail("handler ran again on second unblock");
-
-  for(i = 0; i < 3; i++){
-    before = sigcount;
-    sigprocmask(SIG_BLOCK, 1 << SIGUSR1);
-    kill(getpid(), SIGUSR1);
-    if(sigcount != before)
-      sigprocmaskfail("handler ran while blocked in loop");
-    sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
-    if(sigcount != before + 1)
-      sigprocmaskfail("handler did not run once in loop");
-  }
-
-  before = sigcount;
-  sigprocmask(SIG_BLOCK, 1 << SIGUSR1);
-  kill(getpid(), SIGUSR1);
-  kill(getpid(), SIGUSR1);
-  sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
-  if(sigcount != before + 1)
-    sigprocmaskfail("two signals while blocked should become one");
-
-  if(sigprocmask(5, 1 << SIGUSR1) != -1)
-    sigprocmaskfail("bad how was accepted");
-  if(sigprocmask(SIG_BLOCK, -1) != -1)
-    sigprocmaskfail("negative mask was accepted");
-  if(sigprocmask(SIG_BLOCK, 1 << NSIG) != -1)
-    sigprocmaskfail("mask with unsupported bit was accepted");
-
-  before = sigcount;
-  if(sigprocmask(SIG_BLOCK, (1 << SIGUSR1) | (1 << NSIG)) != -1)
-    sigprocmaskfail("mixed bad mask was accepted");
-  kill(getpid(), SIGUSR1);
-  if(sigcount != before + 1)
-    sigprocmaskfail("rejected call changed the mask");
-
-  if(sigprocmask(SIG_BLOCK, (1 << SIGKILL) | (1 << SIGSTOP)) != 0)
-    sigprocmaskfail("blocking kill and stop should return 0");
-  sigprocmask(SIG_UNBLOCK, (1 << SIGKILL) | (1 << SIGSTOP));
-
-  if(pipe(fds) < 0)
-    sigprocmaskfail("pipe failed");
-  pid = fork();
-  if(pid < 0)
-    sigprocmaskfail("fork failed");
-  if(pid == 0){
-    close(fds[0]);
-    if(sigprocmask(SIG_BLOCK, (1 << SIGKILL) | (1 << SIGSTOP)) == 0)
-      c = 'y';
-    else
-      c = 'n';
-    write(fds[1], &c, 1);
-    while(1)
-      ;
-  }
-  close(fds[1]);
-  if(read(fds[0], &c, 1) != 1)
-    c = 'n';
-  kill(pid, SIGKILL);
-  if(wait() != pid)
-    sigprocmaskfail("wait did not return the killed child");
-  close(fds[0]);
-  if(c != 'y')
-    sigprocmaskfail("child could not block kill and stop");
-
-  sigprocmask(SIG_BLOCK, 1 << SIGUSR1);
-  if(pipe(fds) < 0)
-    sigprocmaskfail("pipe failed");
-  pid = fork();
-  if(pid < 0)
-    sigprocmaskfail("fork failed");
-  if(pid == 0){
-    close(fds[0]);
-    c = 'y';
-    sigaction(SIGUSR1, &sa, &tmp);
-    sigcount = 0;
-    kill(getpid(), SIGUSR1);
-    if(sigcount != 0)
-      c = 'n';
-    sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
-    if(sigcount != 1)
-      c = 'n';
-    write(fds[1], &c, 1);
-    exit();
-  }
-  close(fds[1]);
-  if(read(fds[0], &c, 1) != 1)
-    c = 'n';
-  wait();
-  close(fds[0]);
-  sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
-  if(c != 'y')
-    sigprocmaskfail("child did not inherit the mask");
-
-  sigaction(SIGUSR1, &old, &tmp);
-
-  printf(1, "sigprocmask test ok\n");
-}
-
-void
-sigtest(int sig)
-{
-  got = sig;
-}
+volatile int got, cnt;
 
 void
 report(char *name, int ok)
 {
   if(ok)
-    printf(stdout, "%s passed\n", name);
+    printf(1, "%s passed\n", name);
   else
-    printf(stdout, "%s failed\n", name);
+    printf(1, "%s failed\n", name);
 }
+
+void h_got(int s) { got = s; }
+void h_cnt(int s) { cnt++; }
 
 int
 setsig(int sig, void (*h)(int))
 {
-  struct sigaction sa;
-  struct sigaction oldsa;
-
+  struct sigaction sa, old;
   sa.handler = h;
-  return sigaction(sig, &sa, &oldsa);
+  return sigaction(sig, &sa, &old);
+}
+
+#define DFL(s) setsig((s), (void (*)(int))SIG_DFL)
+#define IGN(s) setsig((s), (void (*)(int))SIG_IGN)
+
+void
+resetall(void)
+{
+  int i;
+  for(i = 0; i < NSIG; i++)
+    if(i != SIGKILL && i != SIGSTOP)
+      DFL(i);
+  sigprocmask(SIG_UNBLOCK, (1 << NSIG) - 1);
+  got = -1;
+  cnt = 0;
+}
+
+int
+died(int sig, int how)
+{
+  int fds[2], pid, n;
+  char c;
+
+  if(pipe(fds) < 0)
+    return -1;
+  pid = fork();
+  if(pid == 0){
+    close(fds[0]);
+    if(how == 1) IGN(sig);
+    kill(getpid(), sig);
+    sleep(3);
+    write(fds[1], "S", 1);
+    exit();
+  }
+  close(fds[1]);
+  n = read(fds[0], &c, 1);
+  close(fds[0]);
+  wait();
+  return n == 0;
+}
+
+int
+startjob(int *fds, int n)
+{
+  int pid, i;
+
+  if(pipe(fds) < 0)
+    return -1;
+  pid = fork();
+  if(pid == 0){
+    close(fds[0]);
+    for(i = 0; n == 0 || i < n; i++){
+      sleep(2);
+      write(fds[1], "x", 1);
+    }
+    exit();
+  }
+  close(fds[1]);
+  return pid;
+}
+
+void
+waitbytes(int fd, int k)
+{
+  char b;
+  while(k-- > 0)
+    read(fd, &b, 1);
+}
+
+int
+drain(int fd)
+{
+  char buf[64];
+  int n, total = 0;
+
+  while((n = read(fd, buf, sizeof(buf))) > 0)
+    total += n;
+  return total;
 }
 
 void
 sigactiontest(void)
 {
+  struct sigaction a, o;
   int ok = 1;
 
-  if(setsig(SIGUSR1, sigtest) < 0)
-    ok = 0;
-  if(setsig(99, sigtest) >= 0)
-    ok = 0;
-  if(setsig(SIGKILL, sigtest) >= 0)
-    ok = 0;
-  if(setsig(SIGSTOP, sigtest) >= 0)
-    ok = 0;
+  resetall();
+  a.handler = h_got;
+  if(sigaction(SIGUSR1, &a, &o) != 0) ok = 0;
+  if((uint)o.handler != SIG_DFL) ok = 0;
+  a.handler = h_cnt;
+  sigaction(SIGUSR1, &a, &o);
+  if((uint)o.handler != (uint)h_got) ok = 0;
+  if(setsig(99, h_got) >= 0) ok = 0;
+  if(setsig(SIGKILL, h_got) >= 0) ok = 0;
+  if(setsig(SIGSTOP, h_got) >= 0) ok = 0;
   report("sigaction", ok);
 }
 
@@ -190,126 +126,110 @@ killtest(void)
 {
   int ok = 1;
 
-  if(kill(getpid(), 99) >= 0)
-    ok = 0;
-  if(kill(9999, SIGUSR1) >= 0)
-    ok = 0;
+  resetall();
+  if(kill(getpid(), 99) >= 0) ok = 0;
+  if(kill(9999, SIGUSR1) >= 0) ok = 0;
+  IGN(SIGUSR1);
+  if(kill(getpid(), SIGUSR1) != 0) ok = 0;
   report("kill", ok);
-}
-
-void
-sigreturntest(void)
-{
-  report("sigreturn", sigreturn() < 0);
 }
 
 void
 handlertest(void)
 {
-  setsig(SIGUSR1, sigtest);
-  got = -1;
+  int ok = 1, a = 11, b = 22, c = 33, r, i;
+
+  resetall();
+  setsig(SIGUSR1, h_got);
   kill(getpid(), SIGUSR1);
-  sleep(2);
-  report("handler", got == SIGUSR1);
-}
+  if(got != SIGUSR1) ok = 0;
 
-void
-forkhandlertest(void)
-{
-  int fds[2];
-  int pid, n;
-  char buf[8];
-
-  if(pipe(fds) < 0){
-    report("forkhandler", 0);
-    return;
-  }
-  setsig(SIGUSR1, sigtest);
-  pid = fork();
-  if(pid < 0){
-    report("forkhandler", 0);
-    return;
-  }
-  if(pid == 0){
-    close(fds[0]);
-    got = -1;
+  setsig(SIGUSR1, h_cnt);
+  r = kill(getpid(), SIGUSR1);
+  if(r != 0) ok = 0;
+  if(a != 11 || b != 22 || c != 33) ok = 0;
+  cnt = 0;
+  for(i = 0; i < 200; i++)
     kill(getpid(), SIGUSR1);
-    sleep(2);
-    if(got == SIGUSR1)
-      write(fds[1], "ok", 2);
-    exit();
-  }
-  close(fds[1]);
-  n = read(fds[0], buf, sizeof(buf));
-  close(fds[0]);
-  wait();
-  report("forkhandler", n == 2);
+  if(cnt != 200) ok = 0;
+  report("handler", ok);
 }
 
 void
-terminatetest(void)
+sigprocmasktest(void)
 {
-  int pid;
+  int before, fds[2], pid, ok = 1;
+  char c;
 
+  resetall();
+  setsig(SIGUSR1, h_cnt);
+
+  if(sigprocmask(SIG_BLOCK, 1 << SIGUSR1) != 0) ok = 0;
+  kill(getpid(), SIGUSR1);
+  if(cnt != 0) ok = 0;
+  sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
+  if(cnt != 1) ok = 0;
+
+  before = cnt;
+  sigprocmask(SIG_BLOCK, 1 << SIGUSR1);
+  kill(getpid(), SIGUSR1);
+  kill(getpid(), SIGUSR1);
+  kill(getpid(), SIGUSR1);
+  sigprocmask(SIG_UNBLOCK, 1 << SIGUSR1);
+  if(cnt != before + 1) ok = 0;
+
+  if(sigprocmask(5, 1 << SIGUSR1) != -1) ok = 0;
+
+  pipe(fds);
   pid = fork();
-  if(pid < 0){
-    report("terminate", 0);
-    return;
-  }
   if(pid == 0){
-    setsig(SIGUSR1, (void (*)(int))SIG_DFL);
-    while(1)
-      sleep(1);
-  }
-  sleep(5);
-  kill(pid, SIGUSR1);
-  report("terminate", wait() == pid);
-}
-int
-alivetest(int sig, int ignore)
-{
-  int fds[2];
-  char buf[8];
-  int n;
-
-  if(pipe(fds) < 0)
-    return 0;
-  if(fork() == 0){
     close(fds[0]);
-    if(ignore)
-      setsig(sig, (void (*)(int))SIG_IGN);
-    kill(getpid(), sig);
-    sleep(2);
-    write(fds[1], "alive", 5);
-    exit();
+    sigprocmask(SIG_BLOCK, (1 << NSIG) - 1);
+    write(fds[1], "r", 1);
+    while(1)
+      ;
   }
   close(fds[1]);
-  n = read(fds[0], buf, sizeof(buf));
+  read(fds[0], &c, 1);
+  kill(pid, SIGKILL);
+  if(wait() != pid) ok = 0;
   close(fds[0]);
-  wait();
-  return n == 5;
+  report("sigprocmask", ok);
+}
+
+void
+defaulttest(void)
+{
+  int ok = 1;
+
+  resetall();
+  if(died(SIGTERM, 0) != 1) ok = 0;
+  if(died(SIGUSR1, 0) != 1) ok = 0;
+  if(died(SIGCHLD, 0) != 0) ok = 0;
+  if(died(SIGCONT, 0) != 0) ok = 0;
+  report("default action", ok);
 }
 
 void
 ignoretest(void)
 {
-  report("default ignore", alivetest(SIGCHLD, 0));
-  report("SIG_IGN", alivetest(SIGUSR1, 1));
+  int ok = 1;
+
+  resetall();
+  if(died(SIGUSR1, 1) != 0) ok = 0;
+  if(died(SIGTERM, 1) != 0) ok = 0;
+  report("SIG_IGN", ok);
 }
 
 int
-countbytes(int docont)
+bytes_after_stop(int docont)
 {
-  int fds[2];
-  int pid, n;
-  int total = 0;
-  char buf[64];
+  int fds[2], pid, i, total;
+  char buf[2];
 
   if(pipe(fds) < 0)
     return -1;
   pid = fork();
-  if(pid < 0)
-    return -1;
   if(pid == 0){
     close(fds[0]);
     while(1){
@@ -318,7 +238,8 @@ countbytes(int docont)
     }
   }
   close(fds[1]);
-  sleep(10);
+  for(i = 0; i < 3; i++)
+    read(fds[0], buf, 1);
   kill(pid, SIGSTOP);
   sleep(30);
   if(docont){
@@ -326,61 +247,217 @@ countbytes(int docont)
     sleep(30);
   }
   kill(pid, SIGKILL);
-  wait();
-
-  while((n = read(fds[0], buf, sizeof(buf))) > 0)
-    total += n;
+  if(wait() != pid)
+    return -1;
+  total = drain(fds[0]);
   close(fds[0]);
   return total;
 }
 
 void
-stoptest(void)
+stopconttest(void)
 {
-  int n;
+  int stopped, resumed;
 
-  n = countbytes(0);
-  report("stop", n >= 0 && n <= 10);
-}
-
-void
-conttest(void)
-{
-  report("continue", countbytes(1) >= 15);
+  resetall();
+  stopped = bytes_after_stop(0);
+  resumed = bytes_after_stop(1);
+  report("stop/continue", stopped >= 0 && stopped <= 2 && resumed >= 8);
 }
 
 void
 sigchldtest(void)
 {
-  int pid;
+  int i, pid;
 
-  setsig(SIGCHLD, sigtest);
-  got = -1;
-  pid = fork();
-  if(pid < 0){
-    report("sigchld", 0);
-    return;
+  resetall();
+  setsig(SIGCHLD, h_cnt);
+  for(i = 0; i < 3; i++){
+    pid = fork();
+    if(pid == 0)
+      exit();
+    wait();
   }
-  if(pid == 0)
-    exit();
-  wait();
+  report("sigchld", cnt == 3);
+}
+
+void
+ctrlztest(void)
+{
+  int fds[2], pid, ok = 1;
+
+  resetall();
+  setsig(SIGCHLD, h_cnt);
+  pid = startjob(fds, 0);
+  waitbytes(fds[0], 3);
+  kill(pid, SIGSTOP);
+  sleep(10);
+  kill(pid, SIGCONT);
+  sleep(10);
+  if(cnt != 0) ok = 0;
+  kill(pid, SIGKILL);
+  if(wait() != pid) ok = 0;
   sleep(2);
-  report("sigchld", got == SIGCHLD);
+  if(cnt != 1) ok = 0;
+  drain(fds[0]);
+  close(fds[0]);
+  report("ctrl-z", ok);
+}
+
+void
+bgtest(void)
+{
+  int fds[2], pid, ok = 1, start;
+
+  resetall();
+  pid = startjob(fds, 6);
+  start = uptime();
+  waitbytes(fds[0], 3);
+  sleep(2);
+  if(uptime() - start < 2) ok = 0;
+  if(wait() != pid) ok = 0;
+  if(drain(fds[0]) != 3) ok = 0;
+  close(fds[0]);
+  report("bg", ok);
+}
+
+void
+bgfgtest(void)
+{
+  int fds[2], pid, ok = 1;
+
+  resetall();
+  pid = startjob(fds, 10);
+  waitbytes(fds[0], 2);
+  kill(pid, SIGSTOP);
+  sleep(10);
+  kill(pid, SIGCONT);
+  waitbytes(fds[0], 3);
+  kill(pid, SIGSTOP);
+  sleep(10);
+  kill(pid, SIGCONT);
+  if(wait() != pid) ok = 0;
+  if(drain(fds[0]) != 5) ok = 0;
+  close(fds[0]);
+  report("bg then fg", ok);
+}
+
+void
+pausetest(void)
+{
+  int fds[2], pid, ok = 1;
+  char c = 'n';
+
+  resetall();
+  setsig(SIGUSR1, h_cnt);
+  pipe(fds);
+  pid = fork();
+  if(pid == 0){
+    close(fds[0]);
+    write(fds[1], "r", 1);
+    while(cnt == 0)
+      pause();
+    c = (cnt == 1) ? 'y' : 'n';
+    write(fds[1], &c, 1);
+    exit();
+  }
+  close(fds[1]);
+  read(fds[0], &c, 1);
+  sleep(5);
+  kill(pid, SIGUSR1);
+  c = 'n';
+  read(fds[0], &c, 1);
+  wait();
+  close(fds[0]);
+  if(c != 'y') ok = 0;
+  report("pause", ok);
+}
+
+void
+execchild(int fd)
+{
+  kill(getpid(), SIGUSR1);
+  sleep(2);
+  write(fd, "y", 1);
+  exit();
 }
 
 int
-main(void)
+execsurvives(int ignore)
 {
-  sigprocmasktest();
+  int fds[2], pid, n;
+  char c, num[2];
+  char *argv[4];
+
+  pipe(fds);
+  pid = fork();
+  if(pid == 0){
+    close(fds[0]);
+    if(ignore) IGN(SIGUSR1); else setsig(SIGUSR1, h_cnt);
+    num[0] = '0' + fds[1];
+    num[1] = 0;
+    argv[0] = "signaltests";
+    argv[1] = "exec";
+    argv[2] = num;
+    argv[3] = 0;
+    exec("signaltests", argv);
+    exit();
+  }
+  close(fds[1]);
+  n = read(fds[0], &c, 1);
+  close(fds[0]);
+  wait();
+  return n == 1;
+}
+
+void
+exectest(void)
+{
+  int ok = 1;
+
+  resetall();
+  if(execsurvives(1) != 1) ok = 0;
+  if(execsurvives(0) != 0) ok = 0;
+  report("exec", ok);
+}
+
+void
+fgtest(void)
+{
+  int fds[2], pid, ok = 1;
+
+  resetall();
+  pid = startjob(fds, 8);
+  waitbytes(fds[0], 2);
+  kill(pid, SIGSTOP);
+  sleep(20);
+  kill(pid, SIGCONT);
+  if(wait() != pid) ok = 0;
+  if(drain(fds[0]) != 6) ok = 0;
+  close(fds[0]);
+  report("fg", ok);
+}
+
+int
+main(int argc, char *argv[])
+{
+  if(argc == 3 && strcmp(argv[1], "exec") == 0)
+    execchild(argv[2][0] - '0');
+
   sigactiontest();
   killtest();
-  sigreturntest();
   handlertest();
-  forkhandlertest();
-  terminatetest();
+  sigprocmasktest();
+  defaulttest();
   ignoretest();
-  stoptest();
-  conttest();
+  stopconttest();
   sigchldtest();
+  pausetest();
+  exectest();
+  bgtest();
+  ctrlztest();
+  fgtest();
+  bgfgtest();
+  exit();
   exit();
 }

@@ -8,29 +8,26 @@
 #include "proc.h"
 
 
-int *
+void
 sigdefault_term(void)
 {
   myproc()->killed = 1;
-  return 0;
 }
 
-int *
+void
 sigdefault_stop(void)
 {
   stop();
-  return 0;
 }
 
-int *
+void
 sigdefault_dump(void)
 {
   cprintf("segmentation fault : core dumped\n");
   myproc()->killed = 1;
 }
 
-int *
+void
 sigdefault_ign(void)
 {
- return 0;
 }
